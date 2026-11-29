@@ -20,7 +20,7 @@ public class PedidoService {
 
     @Transactional(readOnly = true)
     public List<Pedido> listar() {
-        return pedidoRepository.findAll();
+        return pedidoRepository.findAllByOrderByFechaDescIdDesc();
     }
 
     @Transactional(readOnly = true)
@@ -31,6 +31,11 @@ public class PedidoService {
     @Transactional(readOnly = true)
     public List<Pedido> listarPorUsuario(Integer usuarioId) {
         return pedidoRepository.findByUsuarioId(usuarioId);
+    }
+
+    @Transactional(readOnly = true)
+    public List<Pedido> listarPorEmail(String email) {
+        return pedidoRepository.findByUsuarioEmailOrderByFechaDescIdDesc(email);
     }
 
     public Pedido guardar(Pedido pedido) {

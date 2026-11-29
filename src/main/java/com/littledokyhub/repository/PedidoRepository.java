@@ -7,6 +7,8 @@ import java.util.List;
 @Repository
 public interface PedidoRepository extends JpaRepository<Pedido, Integer> {
     List<Pedido> findByUsuarioId(Integer usuarioId);
+    List<Pedido> findAllByOrderByFechaDescIdDesc();
+    List<Pedido> findByUsuarioEmailOrderByFechaDescIdDesc(String email);
     java.util.Optional<Pedido> findByIdAndUsuarioEmail(Integer id, String email);
 
 }

@@ -15,6 +15,7 @@
     <div th:replace="~{fragments/header :: header('')}"></div>
     <main class="auth-wrapper flex-grow-1">
         <section class="card card-register shadow-sm p-4">
+            <a class="btn btn-outline-secondary mb-4" th:href="@{/pedidos}">Mis pedidos</a>
             <h1 class="auth-title h3 mb-3">Cambiar contraseña</h1>
             <div class="alert alert-danger py-2 small" th:if="${error}" th:text="${error}" role="alert"></div>
             <div class="alert alert-success py-2 small" th:if="${exito}" th:text="${exito}" role="status"></div>

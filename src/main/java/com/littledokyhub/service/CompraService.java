@@ -216,12 +216,27 @@ public class CompraService {
     public PedidoVista consultarPedido(int id, String email) {
         Pedido pedido = pedidos.findByIdAndUsuarioEmail(id, email).orElseThrow(() ->
                 new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.NOT_FOUND));
-        var lineas = detalles.findByPedidoId(id).stream().map(d -> {
-            var s = snapshots.findByDetallePedidoId(d.getId()).orElseThrow();
-            return new DetalleVista(d.getCantidad(), d.getSubtotal(), s.getNombre(), s.getPersonalizacion());
-        }).toList();
-        var entrega = compras.findById(id).map(s -> List.of(new EntregaVista(s.getEntrega(), s.getDireccion(), s.getPago())))
+        return vistaPedido(pedido);
+    }
+
+    @Transactional(readOnly = true)
+    public PedidoVista consultarPedidoAdministrativo(int id) {
+        Pedido pedido = pedidos.findById(id).orElseThrow(() ->
+                new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.NOT_FOUND));
+        return vistaPedido(pedido);
+    }
+
+    private PedidoVista vistaPedido(Pedido pedido) {
+        var lineas = detalles.findByPedidoId(pedido.getId()).stream()
+                .map(detalle -> snapshots.findByDetallePedidoId(detalle.getId())
+                        .map(snapshot -> new DetalleVista(detalle.getCantidad(), detalle.getSubtotal(),
+                                snapshot.getNombre(), snapshot.getPersonalizacion()))
+                        .orElseGet(() -> new DetalleVista(detalle.getCantidad(), detalle.getSubtotal(),
+                                detalle.getProducto().getNombre(), "")))
+                .toList();
+        var entrega = compras.findById(pedido.getId())
+                .map(s -> List.of(new EntregaVista(s.getEntrega(), s.getDireccion(), s.getPago())))
                 .orElse(List.of());
-        return new PedidoVista(new CabeceraPedido(id, pedido.getEstado(), pedido.getTotal()), lineas, entrega);
+        return new PedidoVista(new CabeceraPedido(pedido.getId(), pedido.getEstado(), pedido.getTotal()), lineas, entrega);
     }
 }

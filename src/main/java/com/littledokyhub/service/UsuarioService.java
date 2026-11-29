@@ -67,6 +67,26 @@ public class UsuarioService {
         return true;
     }
 
+    public void guardarComoAdministrador(Usuario datos, String correoAdministrador) {
+        // Serializa los cambios de permisos y comprueba que el actor conserve acceso.
+        Usuario administrador = usuarioRepository.bloquearAdministradoresActivos().stream()
+                .filter(usuario -> usuario.getEmail().equals(correoAdministrador))
+                .findFirst()
+                .orElseThrow(() -> new IllegalArgumentException("Tu cuenta ya no tiene permisos de administración."));
+        if (administrador.getId().equals(datos.getId())
+                && (!Boolean.TRUE.equals(datos.getActivo()) || !"ADMIN".equals(datos.getRol().getNombre())
+                        || !administrador.getEmail().equals(datos.getEmail()))) {
+            throw new IllegalArgumentException("Conserva el correo, el rol y el estado activo de tu propia cuenta.");
+        }
+        if (usuarioRepository.findByEmail(datos.getEmail())
+                .filter(usuario -> !usuario.getId().equals(datos.getId())).isPresent()) {
+            throw new IllegalArgumentException("Ya existe un usuario con ese correo.");
+        }
+        if (!guardar(datos)) {
+            throw new IllegalArgumentException("No se pudo guardar el usuario. Comprueba el correo y vuelve a intentarlo.");
+        }
+    }
+
     public boolean eliminar(Integer id) {
         if (usuarioRepository.existsById(id)) {
             usuarioRepository.deleteById(id);

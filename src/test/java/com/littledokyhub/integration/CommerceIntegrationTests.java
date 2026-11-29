@@ -15,8 +15,11 @@ import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 import jakarta.servlet.http.Cookie;
+import jakarta.persistence.EntityManager;
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.hamcrest.Matchers.containsString;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.*;
@@ -29,6 +32,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @WithMockUser(username = "cliente@test.pe", roles = "CLIENTE")
 class CommerceIntegrationTests {
     @Autowired MockMvc mvc;
+    @Autowired EntityManager entityManager;
     @Autowired JdbcTemplate db;
     @Autowired CompraService compra;
     @Autowired ProductoService productos;
@@ -66,11 +70,93 @@ class CommerceIntegrationTests {
 
     @Test
     void clienteNoPuedeAdministrarYCheckoutExigeLoginYCsrf() throws Exception {
-        mvc.perform(get("/administracion")).andExpect(status().isForbidden());
+        mvc.perform(get("/administracion").with(user("cliente@test.pe").roles("CLIENTE")))
+            .andExpect(status().isForbidden());
         mvc.perform(post("/checkout/confirmar").with(anonymous()).with(csrf()))
             .andExpect(status().is3xxRedirection());
         mvc.perform(post("/carrito/agregar").param("productoId", "1"))
             .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void historialMuestraSoloPedidosPropiosYAdministradorConsultaTodos() throws Exception {
+        db.update("insert into pedidos(id,usuario_id,fecha,total,estado) values"
+                + "(401,1,CURRENT_TIMESTAMP,32,'PENDIENTE_PAGO'),"
+                + "(402,2,CURRENT_TIMESTAMP,18,'PAGADO')");
+        db.update("insert into detalles_pedido(pedido_id,producto_id,cantidad,precio_unitario,subtotal)"
+                + " values(402,2,1,18,18)");
+
+        mvc.perform(get("/pedidos").with(anonymous())).andExpect(status().is3xxRedirection());
+        mvc.perform(get("/pedidos")).andExpect(status().isOk())
+                .andExpect(content().string(containsString("href=\"/pedidos/401\"")))
+                .andExpect(content().string(org.hamcrest.Matchers.not(containsString("href=\"/pedidos/402\""))));
+        mvc.perform(get("/pedidos/402")).andExpect(status().isNotFound());
+        mvc.perform(get("/administracion/pedidos")).andExpect(status().isForbidden());
+        mvc.perform(get("/administracion/pedidos/402")).andExpect(status().isForbidden());
+        mvc.perform(get("/administracion/pedidos").with(user("admin@test.pe").roles("ADMIN")))
+                .andExpect(status().isOk()).andExpect(content().string(containsString("otro@test.pe")));
+        mvc.perform(get("/administracion/pedidos/402").with(user("admin@test.pe").roles("ADMIN")))
+                .andExpect(status().isOk()).andExpect(content().string(containsString("Pan al ajo")));
+    }
+
+    @Test
+    @WithMockUser(username = "admin@test.pe", roles = "ADMIN")
+    void administradorGestionaUsuariosSinPerderSuPropioAcceso() throws Exception {
+        db.update("insert into usuarios(id,nombre,email,password,activo,rol_id) values"
+                + "(3,'Admin Demo','admin@test.pe','password123',true,2)");
+        mvc.perform(get("/administracion/usuarios")).andExpect(status().isOk())
+                .andExpect(content().string(containsString("cliente@test.pe")));
+        mvc.perform(get("/administracion/usuarios/nuevo")).andExpect(status().isOk());
+        mvc.perform(post("/administracion/usuarios/nuevo").with(csrf())
+                .param("nombre", "Nuevo Cliente").param("email", "Nuevo@Test.pe")
+                .param("rolId", "1").param("activo", "true").param("password", "Password123!"))
+                .andExpect(redirectedUrl("/administracion/usuarios"));
+        Integer id = db.queryForObject("select id from usuarios where email='nuevo@test.pe'", Integer.class);
+        String hash = db.queryForObject("select password from usuarios where id=?", String.class, id);
+        assertTrue(hash.startsWith("$2"));
+        mvc.perform(get("/administracion/usuarios/" + id + "/editar")).andExpect(status().isOk())
+                .andExpect(content().string(containsString("Nuevo Cliente")));
+        mvc.perform(post("/administracion/usuarios/" + id + "/editar").with(csrf())
+                .param("nombre", "Cliente Editado").param("email", "nuevo@test.pe")
+                .param("rolId", "1").param("_activo", "on").param("password", ""))
+                .andExpect(redirectedUrl("/administracion/usuarios"));
+        entityManager.flush();
+        assertEquals(Boolean.FALSE, db.queryForObject("select activo from usuarios where id=?", Boolean.class, id));
+        assertEquals(hash, db.queryForObject("select password from usuarios where id=?", String.class, id));
+
+        mvc.perform(post("/administracion/usuarios/nuevo").with(csrf())
+                .param("nombre", "Correo Duplicado").param("email", "nuevo@test.pe")
+                .param("rolId", "1").param("activo", "true").param("password", "Password123!"))
+                .andExpect(status().isOk()).andExpect(content().string(containsString("Ya existe un usuario")));
+        mvc.perform(post("/administracion/usuarios/3/editar").with(csrf())
+                .param("nombre", "Admin Demo").param("email", "admin@test.pe").param("rolId", "1")
+                .param("_activo", "on").param("password", ""))
+                .andExpect(status().isOk()).andExpect(content().string(containsString("Conserva el correo")));
+        assertEquals(Boolean.TRUE, db.queryForObject("select activo from usuarios where id=3", Boolean.class));
+        mvc.perform(get("/administracion/usuarios").with(user("cliente@test.pe").roles("CLIENTE")))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void formulariosRenderizadosIncluyenCsrfValidoParaAgregarYLogout() throws Exception {
+        String productHtml = mvc.perform(get("/personalizar/1"))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        Matcher productForm = Pattern.compile("(?s)<form id=\"personalizar\".*?</form>").matcher(productHtml);
+        assertTrue(productForm.find(), "The customization form must render");
+        csrfToken(productForm.group());
+
+        mvc.perform(post("/carrito/agregar").with(csrf()).param("productoId", "1")
+                .param("TAMANO", "1").param("MASA", "3").param("cantidad", "1"))
+            .andExpect(status().is3xxRedirection()).andExpect(redirectedUrl("/carrito"));
+
+        mvc.perform(post("/logout").with(csrf()))
+            .andExpect(status().is3xxRedirection()).andExpect(redirectedUrl("/login?logout"));
+    }
+
+    private String csrfToken(String html) {
+        Matcher matcher = Pattern.compile("name=\"_csrf\" value=\"([^\"]+)\"").matcher(html);
+        assertTrue(matcher.find(), "Thymeleaf must render the CSRF form field");
+        return matcher.group(1);
     }
 
     @Test

@@ -63,7 +63,7 @@ INSERT IGNORE INTO roles (id, nombre) VALUES
 (2, 'ADMIN');
 
 -- Usuarios
-INSERT INTO usuarios (id, activo, email, nombre, password, rol_id) VALUES
+INSERT IGNORE INTO usuarios (id, activo, email, nombre, password, rol_id) VALUES
 (1, 1, 'cliente.demo@littledokyhub.test', 'Cliente Demo', 'ClienteDemo2026!', 1),
 (2, 1, 'admin.demo@littledokyhub.test', 'Admin Demo', 'AdminDemo2026!', 2);
 
