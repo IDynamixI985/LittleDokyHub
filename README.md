@@ -122,5 +122,5 @@ El inicio de sesión web emite un JWT en la cookie HttpOnly `DOKY_JWT`. El token
 
 ## Documentos del grupo
 
-- [Informe compartido](https://utpedupe-my.sharepoint.com/:w:/g/personal/u24268913_utp_edu_pe/IQAj_ABtRRULRZs7FaCx9Uj9AQ8qbTL_AkfGYUdiAa0A1Uw)
+- [Informe compartido](https://docs.google.com/document/d/1ECQfrYdpEBv42onEQaWPU55Mkr700bmx/edit)
 - [Presentación](https://www.canva.com/design/DAHWceo15xg/nIt4bVkshpe6G_nwakZIHg/edit)
